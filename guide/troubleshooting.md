@@ -20,6 +20,10 @@ Problems with the setup or the server (a rejected key, a missing channel): see [
 - **Debugger attached.** Xcode's debugger catches the crash before the SDK does. Stop the app in Xcode and open it from the Home Screen or the Dock.
 - **Sandboxed macOS app.** Turn on the **Outgoing Connections (Client)** capability, or the upload cannot leave the app.
 
+## The server engine does not run on this machine
+
+`incident engine fetch` says `The server engine does not run on macos-x64`. The compiled engine is released for macOS on Apple silicon, Linux x64 and Linux arm64 only; Intel Macs and Windows are not supported. Deploy the container image the message names (`ghcr.io/<owner>/incident-server:<version>`, the one the project's `Dockerfile` builds on) instead, or run the engine on a supported machine.
+
 ## Android build needs JDK 21
 
 Gradle 8.14 fails on newer JDKs. Point Gradle at a JDK 21 (`JAVA_HOME`), and for Flutter builds run `flutter config --jdk-dir=<path to JDK 21>`.

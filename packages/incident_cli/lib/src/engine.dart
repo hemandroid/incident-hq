@@ -13,6 +13,7 @@ import 'package:incident_config/incident_config.dart' show chmodPrivate;
 import 'package:path/path.dart' as p;
 
 import 'product.dart';
+import 'templates.dart' show serverImage;
 import 'test_crash.dart';
 
 /// No engine binary to run. A [StateError], so every command's existing
@@ -27,6 +28,9 @@ abstract final class Engine {
 
   /// This machine as release assets name it: `macos-arm64`, `linux-x64`, ...
   static String get platformName => '${Abi.current()}'.replaceAll('_', '-');
+
+  /// The platforms a compiled engine is released for. Intel Macs are not one.
+  static const supportedPlatforms = {'macos-arm64', 'linux-x64', 'linux-arm64'};
 
   static File locate(Directory project, {Map<String, String>? env}) {
     final override = (env ?? Platform.environment)[binaryVariable];
@@ -46,16 +50,20 @@ abstract final class Engine {
   static Future<File> fetch(Directory project,
       {required String version,
       required String repo,
+      String? platform,
       http.Client? client}) async {
     if (repo.isEmpty) {
       throw StateError(
           'Set public_repo in product.yaml before fetching the engine.');
     }
-    if (!Platform.isMacOS && !Platform.isLinux) {
-      throw StateError('The server engine runs on macOS and Linux. '
-          'On ${Platform.operatingSystem}, build the project\'s Dockerfile.');
+    platform ??= platformName;
+    if (!supportedPlatforms.contains(platform)) {
+      throw StateError('The server engine does not run on $platform. '
+          'Supported: macOS on Apple silicon, Linux x64 and Linux arm64. '
+          'On other machines, deploy the container image '
+          '${serverImage(repo: repo, version: version)} instead.');
     }
-    final asset = 'server-$platformName';
+    final asset = 'server-$platform';
     final base = 'https://github.com/$repo/releases/download/server-v$version';
     final c = client ?? http.Client();
     final http.Response binary, sums;

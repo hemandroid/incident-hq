@@ -71,7 +71,8 @@ void main() {
 
   group('fetch', () {
     final binary = utf8.encode('#!/bin/sh\necho engine\n');
-    final asset = 'server-${Engine.platformName}';
+    const platform = 'linux-x64';
+    const asset = 'server-$platform';
 
     MockClient releases(String sums, {List<Uri>? seen}) =>
         MockClient((r) async {
@@ -94,6 +95,7 @@ void main() {
       final file = await Engine.fetch(dir,
           version: '1.2.3',
           repo: 'acme/incident',
+          platform: platform,
           client: releases(sums, seen: seen));
       expect(file.path, p.join(dir.path, '.engine', '1.2.3', 'server'));
       expect(file.readAsBytesSync(), binary);
@@ -113,6 +115,7 @@ void main() {
         Engine.fetch(dir,
             version: '1.2.3',
             repo: 'acme/incident',
+            platform: platform,
             client: releases('${'0' * 64}  $asset\n')),
         throwsA(isA<StateError>().having((e) => e.message, 'message',
             startsWith('The downloaded engine does not match SHA256SUMS.'))),
@@ -128,11 +131,32 @@ void main() {
       );
     });
 
+    test('an unsupported platform downloads nothing and names the image',
+        () async {
+      final seen = <Uri>[];
+      await expectLater(
+        Engine.fetch(tmp,
+            version: '1.2.3',
+            repo: 'Acme/incident',
+            platform: 'macos-x64',
+            client: releases('', seen: seen)),
+        throwsA(isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'The server engine does not run on macos-x64. Supported: macOS '
+                'on Apple silicon, Linux x64 and Linux arm64. On other '
+                'machines, deploy the container image '
+                'ghcr.io/acme/incident-server:1.2.3 instead.')),
+      );
+      expect(seen, isEmpty);
+    });
+
     test('a missing release names the URL', () async {
       await expectLater(
         Engine.fetch(tmp,
             version: '9.9.9',
             repo: 'acme/incident',
+            platform: platform,
             client: MockClient((_) async => http.Response('', 404))),
         throwsA(isA<StateError>().having((e) => e.message, 'message',
             contains('server-v9.9.9/$asset (HTTP 404)'))),

@@ -216,4 +216,4 @@ To learn how to set up a package, run the CI checks and send a pull request, see
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The server engine ships as a compiled binary under its own terms.
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The server engine ships as a compiled binary under the incident Server Engine License; see [ENGINE_LICENSE.md](ENGINE_LICENSE.md).

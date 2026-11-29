@@ -32,16 +32,18 @@ String dotenvExample(Map<String, String> secrets) => _lines([
 /// The engine arrives as a published image; this adds only the project's
 /// settings and symbols, and copies no `.env`: secrets reach the container
 /// through the host.
-String get dockerfile {
-  final owner =
-      publicRepo.isEmpty ? 'OWNER' : publicRepo.split('/').first.toLowerCase();
-  return '''
+String get dockerfile => '''
 # The server engine is published as a compiled image; this project adds only
 # your settings and release symbols.
-FROM ghcr.io/$owner/$productName-server:$engineVersion
+FROM ${serverImage()}
 COPY config.yaml /app/config.yaml
 COPY releases/ /app/releases/
 ''';
+
+/// The published engine image. GHCR names are lowercase.
+String serverImage({String repo = publicRepo, String version = engineVersion}) {
+  final owner = repo.isEmpty ? 'OWNER' : repo.split('/').first.toLowerCase();
+  return 'ghcr.io/$owner/$productName-server:$version';
 }
 
 String renderYaml(SetupAnswers a, Iterable<String> secretKeys) => _lines([
