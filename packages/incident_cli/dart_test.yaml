@@ -1,0 +1,4 @@
+tags:
+  slow:
+    # Runs `dart pub get` and `dart analyze` on a generated project.
+    timeout: 5x

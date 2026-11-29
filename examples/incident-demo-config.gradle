@@ -1,0 +1,27 @@
+// Shared by the example apps: reads the git-ignored local.properties and bakes the
+// incident endpoint, token and commit into BuildConfig. Groovy, not .gradle.kts: an
+// applied Kotlin script cannot see the AGP types on the app's classpath.
+def local = new Properties()
+def file = rootProject.file("local.properties")
+if (file.exists()) file.withInputStream { local.load(it) }
+
+def required = { String key ->
+    def value = local.getProperty(key)?.trim()
+    if (!value) throw new GradleException("Set $key in examples/${rootProject.name}/local.properties (see local.properties.example).")
+    value
+}
+
+def endpoint = required("incident.endpoint")
+def appToken = required("incident.appToken")
+def commitSha = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.get().trim()
+
+android {
+    defaultConfig {
+        buildConfigField("String", "INCIDENT_ENDPOINT", "\"$endpoint\"")
+        buildConfigField("String", "INCIDENT_APP_TOKEN", "\"$appToken\"")
+        buildConfigField("String", "COMMIT_SHA", "\"$commitSha\"")
+        // Cleartext is only enabled when the endpoint itself is http (a local test listener).
+        manifestPlaceholders["usesCleartext"] = endpoint.startsWith("http://").toString()
+    }
+    buildFeatures { buildConfig = true }
+}

@@ -1,0 +1,50 @@
+group = "dev.incident.flutter"
+version = "1.0"
+
+buildscript {
+    ext.kotlin_version = "2.1.0"
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath "com.android.tools.build:gradle:8.7.3"
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: "com.android.library"
+apply plugin: "kotlin-android"
+
+android {
+    namespace = "dev.incident.flutter"
+    // 36, not the native library's 35: device_info_plus and flutter_secure_storage (Dart deps)
+    // build with flutter.compileSdkVersion, so checkAarMetadata rejects consumers below 36.
+    compileSdk = 36
+    defaultConfig { minSdk = 23 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    sourceSets {
+        main {
+            // Compile the shared Android layer from source so the plugin and the native
+            // library cannot drift. This stays until the Maven artifact is published.
+            kotlin.srcDirs += "${projectDir}/../../../android/incident-android/src/main/kotlin"
+        }
+    }
+}
+
+// Opt-in until the prebuilt AAR is published: it needs cpp/out/android-arm64 (cpp/tool/build_crashpad.sh android-arm64).
+if (project.findProperty("incidentNative") == "true") {
+    android.sourceSets.main.kotlin.srcDirs += "${projectDir}/../../../android/incident-android-ndk/src/main/kotlin"
+    apply from: "${projectDir}/../../../android/incident-android-ndk/native-build.gradle"
+}

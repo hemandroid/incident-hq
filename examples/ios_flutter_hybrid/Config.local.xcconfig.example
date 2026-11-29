@@ -1,0 +1,4 @@
+// Copy to Config.local.xcconfig (git-ignored) and set your own values.
+// $() stops xcconfig reading // as a comment.
+INCIDENT_ENDPOINT = http:/$()/127.0.0.1:8787/ingest
+INCIDENT_APP_TOKEN = replace-me

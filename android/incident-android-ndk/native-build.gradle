@@ -1,0 +1,48 @@
+// Applied by incident-android-ndk and by the Flutter plugin; every path is resolved from this
+// file, never from the applying project.
+def moduleDir = buildscript.sourceFile.parentFile
+def crashpadOut = new File(moduleDir.parentFile.parentFile, "cpp/out/android-arm64")
+def handlerLibs = new File(buildDir, "crashpad-jni")
+
+android {
+    ndkVersion "28.2.13676358"
+    defaultConfig {
+        // 26, not the core library's 23: Crashpad calls __system_property_read_callback, which the
+        // NDK declares from API 26. Set here so the Flutter plugin gets it too.
+        minSdk 26
+        consumerProguardFiles(new File(moduleDir, "consumer-rules.pro"))
+        ndk { abiFilters "arm64-v8a" }
+        externalNativeBuild {
+            cmake { arguments "-DCRASHPAD_OUT=${crashpadOut}" }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path new File(moduleDir, "src/main/cpp/CMakeLists.txt")
+            version "3.22.1"
+        }
+    }
+    sourceSets.main.jniLibs.srcDir(handlerLibs)
+}
+
+// The check runs at execution time only: unit tests must work on machines without Crashpad.
+// It is its own task because a Copy with a missing source is skipped, doFirst included.
+def checkCrashpad = tasks.register("checkCrashpad") {
+    doLast {
+        def handlers = ["libcrashpad_handler.so", "libcrashpad_handler_trampoline.so"]
+        if (!crashpadOut.isDirectory() || handlers.any { !new File(crashpadOut, it).isFile() }) {
+            throw new GradleException("Missing cpp/out/android-arm64. Run cpp/tool/build_crashpad.sh android-arm64 first.")
+        }
+    }
+}
+
+// The handler libraries are Crashpad outputs, not CMake outputs, so they are copied in by hand.
+def copyCrashpadHandler = tasks.register("copyCrashpadHandler", Copy) {
+    dependsOn checkCrashpad
+    from(crashpadOut) {
+        include "libcrashpad_handler.so", "libcrashpad_handler_trampoline.so"
+    }
+    into new File(handlerLibs, "arm64-v8a")
+}
+// CMake (configure and build) links against Crashpad first, so it must not run ahead of the check and fail with a less helpful error.
+tasks.configureEach { if (name.startsWith("configureCMake") || name.startsWith("buildCMake") || name == "preBuild") dependsOn copyCrashpadHandler }

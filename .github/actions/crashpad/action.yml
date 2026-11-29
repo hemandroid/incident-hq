@@ -1,0 +1,26 @@
+name: Crashpad
+description: Fetch depot_tools and build the pinned Crashpad into cpp/out/<target>, cached per target.
+inputs:
+  target:
+    description: build_crashpad.sh target, for example linux-x64 or android-arm64.
+    required: true
+runs:
+  using: composite
+  steps:
+    # Fetching and building Crashpad takes the longest; the pin changes rarely.
+    - uses: actions/cache@v4
+      with:
+        path: |
+          cpp/third_party
+          cpp/out/${{ inputs.target }}
+          ~/depot_tools
+        key: crashpad-${{ inputs.target }}-${{ hashFiles('cpp/CRASHPAD_VERSION', 'cpp/tool/build_crashpad.sh') }}
+    - name: depot_tools
+      shell: bash
+      run: |
+        [ -d ~/depot_tools ] || git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git ~/depot_tools
+        echo "$HOME/depot_tools" >> "$GITHUB_PATH"
+    - shell: bash
+      run: cpp/tool/build_crashpad.sh "$TARGET"
+      env:
+        TARGET: ${{ inputs.target }}

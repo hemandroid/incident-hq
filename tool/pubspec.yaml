@@ -1,0 +1,9 @@
+name: incident_tools
+description: Repo tooling (product rename). Not part of the shipped packages.
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dev_dependencies:
+  test: ^1.25.0

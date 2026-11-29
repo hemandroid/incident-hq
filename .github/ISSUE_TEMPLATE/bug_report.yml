@@ -1,0 +1,74 @@
+name: Bug report
+description: Report something that doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Before you submit, search the open issues to check that it isn't already reported.
+
+        **Don't paste keys, tokens or user data.** Replace Jira, Slack and AI keys, app tokens, server addresses and any personal data from crash reports with fake values, such as `fake-demo-token`. To report a security vulnerability, don't use this form: follow SECURITY.md instead.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of the project has the bug?
+      options:
+        - Flutter SDK
+        - Android library
+        - Android NDK add-on
+        - Apple (iOS or macOS) package
+        - C/C++ library
+        - Server engine
+        - CLI or setup page
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform and OS version
+      description: The platform where the bug happens, with its OS version.
+      placeholder: Android 15 on a Pixel 8, iOS 18.2 simulator, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SDK version or commit
+      description: The package version from your manifest, or the commit of your checkout (`git rev-parse --short HEAD`).
+      placeholder: 0.1.0 or 4cb77c2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest list of steps that shows the bug.
+      placeholder: |
+        1. Start the SDK with ...
+        2. Trigger ...
+        3. Open ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant app, server or CLI output. Remove keys, tokens and user data first.
+      render: text

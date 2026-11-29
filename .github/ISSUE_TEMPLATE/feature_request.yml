@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a new feature or an improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion. Before you submit, search the open issues to check that it isn't already requested.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of the project would change?
+      options:
+        - Flutter SDK
+        - Android library
+        - Android NDK add-on
+        - Apple (iOS or macOS) package
+        - C/C++ library
+        - Server engine
+        - CLI or setup page
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What you would like to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Other ways to solve the problem, and any workaround you use now.

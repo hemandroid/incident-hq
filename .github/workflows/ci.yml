@@ -1,0 +1,268 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'release/**']
+  # Full run, macOS included, once a night (21:17 UTC = 02:47 IST) and on demand.
+  schedule:
+    - cron: '17 21 * * *'
+  workflow_dispatch:
+
+# A newer push to the same ref makes the older run pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Decides which jobs this change needs, so a docs-only or one-package change
+  # does not pay for every runner (macOS minutes cost 10x on private repos).
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      dart: ${{ steps.f.outputs.dart }}
+      gui: ${{ steps.f.outputs.gui }}
+      sdk: ${{ steps.f.outputs.sdk }}
+      macos: ${{ steps.f.outputs.macos }}
+      android: ${{ steps.f.outputs.android }}
+      ndk: ${{ steps.f.outputs.ndk }}
+      apple: ${{ steps.f.outputs.apple }}
+      native: ${{ steps.f.outputs.native }}
+      desktop: ${{ steps.f.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: f
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # No usable base (first push, force push): run everything.
+          files=$(git diff --name-only "$BASE" HEAD 2>/dev/null) || files=ALL
+          has() { if [ "$files" = ALL ] || grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          {
+            echo "dart=$(has '^(packages/incident_config|packages/incident_cli|tool)/|^\.github/')"
+            echo "gui=$(has '^packages/incident_(cli|config)/|^\.github/')"
+            echo "sdk=$(has '^packages/incident_sdk/|^android/|^\.github/')"
+            echo "macos=$(has '^examples/flutter_nimbus/|^packages/incident_sdk/|^\.github/workflows/ci\.yml')"
+            echo "android=$(has '^android/|^\.github/')"
+            echo "ndk=$(has '^(android|cpp)/|^\.github/')"
+            echo "apple=$(has '^ios/|^\.github/workflows/ci\.yml')"
+            echo "native=$(has '^cpp/|^examples/cpp_nimbus/|^\.github/(workflows/ci\.yml|actions/crashpad/)')"
+            echo "desktop=$(has '^(cpp|examples/flutter_nimbus|packages/incident_sdk)/|^\.github/(workflows/ci\.yml|actions/crashpad/)')"
+          } >> "$GITHUB_OUTPUT"
+
+  dart:
+    needs: changes
+    if: needs.changes.outputs.dart == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        dir: [packages/incident_config, packages/incident_cli, tool]
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.12'
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: dart analyze --fatal-infos
+      - run: dart test -x slow
+      # Generates a server project, then resolves and analyzes it. The
+      # tests use a fake engine binary: the engine is not in this repository.
+      - if: matrix.dir == 'packages/incident_cli'
+        run: dart test -t slow
+
+  gui-e2e:
+    needs: changes
+    if: needs.changes.outputs.gui == 'true'
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve the CLI
+        working-directory: packages/incident_cli
+        run: dart pub get
+      - name: Install Playwright and Chromium
+        working-directory: packages/incident_cli/test_e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: GUI smoke test
+        working-directory: packages/incident_cli/test_e2e
+        run: npx playwright test
+
+  flutter-sdk:
+    needs: changes
+    if: needs.changes.outputs.sdk == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/incident_sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+      - run: flutter pub get
+      - run: flutter test
+
+  flutter-macos-demo:
+    needs: changes
+    # macOS minutes cost 10x: never on ordinary PRs or pushes to main, only on the
+    # nightly run, a manual run, or release branches (R18).
+    if: >-
+      needs.changes.outputs.macos == 'true' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       startsWith(github.ref, 'refs/heads/release/') || startsWith(github.head_ref, 'release/'))
+    timeout-minutes: 20
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: examples/flutter_nimbus
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+      - run: flutter pub get
+      - run: flutter test integration_test -d macos
+
+  android-library:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      # Gradle 8.14 does not run on newer JDKs.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: ./gradlew :incident-android:testDebugUnitTest
+
+  android-ndk:
+    needs: changes
+    if: needs.changes.outputs.ndk == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_NDK: ${{ github.workspace }}/ndk-28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: NDK 28.2.13676358
+        run: |
+          if [ ! -d "$ANDROID_SDK_ROOT/ndk/28.2.13676358" ]; then
+            "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"
+          fi
+          ln -sfn "$ANDROID_SDK_ROOT/ndk/28.2.13676358" "$ANDROID_NDK"
+      - uses: ./.github/actions/crashpad
+        with:
+          target: android-arm64
+      - run: ./gradlew :incident-android-ndk:assembleRelease
+        working-directory: android
+
+  apple-library:
+    needs: changes
+    # macOS minutes cost 10x: nightly, manual or release only (R18).
+    if: >-
+      needs.changes.outputs.apple == 'true' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+       startsWith(github.ref, 'refs/heads/release/') || startsWith(github.head_ref, 'release/'))
+    timeout-minutes: 20
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+
+  native-linux:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    env:
+      CRASHPAD_OUT: ${{ github.workspace }}/cpp/out/linux-x64
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev ninja-build
+      - uses: ./.github/actions/crashpad
+        with:
+          target: linux-x64
+      - name: Unit tests and end-to-end crash test
+        run: |
+          cmake -S cpp -B cpp/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCRASHPAD_OUT="$CRASHPAD_OUT"
+          cmake --build cpp/build
+          ctest --test-dir cpp/build --output-on-failure
+      - name: Build the demo
+        run: |
+          cmake -S examples/cpp_nimbus -B examples/cpp_nimbus/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCRASHPAD_OUT="$CRASHPAD_OUT"
+          cmake --build examples/cpp_nimbus/build
+      # The symbol tool must read the demo's DWARF: a MODULE line proves it.
+      - name: dump_syms reads the demo
+        run: |
+          cargo install dump_syms --locked --version 2.3.9
+          dump_syms examples/cpp_nimbus/build/cpp_nimbus | head -n 1 | grep -q '^MODULE Linux '
+
+  # A consumer pulls cpp/ through FetchContent, the way a user's project does.
+  native-package:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    env:
+      CRASHPAD_OUT: ${{ github.workspace }}/cpp/out/linux-x64
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev ninja-build
+      - uses: ./.github/actions/crashpad
+        with:
+          target: linux-x64
+      - run: |
+          cmake -S cpp/tests/fetchcontent_consumer -B "$RUNNER_TEMP/consumer" -DLOCAL_SOURCE_DIR="$GITHUB_WORKSPACE" -DCRASHPAD_OUT="$CRASHPAD_OUT"
+          cmake --build "$RUNNER_TEMP/consumer"
+
+  # Windows joins the matrix with the Windows client (deferred, R24).
+  flutter-desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    env:
+      INCIDENT_CRASHPAD_OUT: ${{ github.workspace }}/cpp/out/linux-x64
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev libcurl4-openssl-dev
+      - uses: ./.github/actions/crashpad
+        with:
+          target: linux-x64
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+      - working-directory: examples/flutter_nimbus
+        run: |
+          flutter pub get
+          flutter build linux --release
+          # The plugin must have installed the handler beside the runner executable.
+          test -x build/linux/x64/release/bundle/crashpad_handler

@@ -1,0 +1,14 @@
+name: incident_config
+description: Configuration schema, validation and safe file helpers shared by the incident CLI and server.
+version: 1.0.0
+publish_to: none # until P4 publishing
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  yaml: ^3.1.2
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

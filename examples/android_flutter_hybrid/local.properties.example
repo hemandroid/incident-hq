@@ -1,0 +1,4 @@
+# Copy to local.properties (git-ignored) and fill in. Gradle also needs sdk.dir.
+sdk.dir=/path/to/Android/sdk
+incident.endpoint=https://your-ingest-host.example/ingest
+incident.appToken=replace-with-your-app-token

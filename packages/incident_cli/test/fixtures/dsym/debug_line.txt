@@ -1,0 +1,111 @@
+fixture.dSYM/Contents/Resources/DWARF/fixture:	file format Mach-O arm64
+
+.debug_line contents:
+debug_line[0x00000000]
+Line table prologue:
+    total_length: 0x00000039
+          format: DWARF32
+         version: 5
+    address_size: 8
+ seg_select_size: 0
+ prologue_length: 0x0000002e
+ min_inst_length: 1
+max_ops_per_inst: 1
+ default_is_stmt: 1
+       line_base: -5
+      line_range: 14
+     opcode_base: 13
+standard_opcode_lengths[DW_LNS_copy] = 0
+standard_opcode_lengths[DW_LNS_advance_pc] = 1
+standard_opcode_lengths[DW_LNS_advance_line] = 1
+standard_opcode_lengths[DW_LNS_set_file] = 1
+standard_opcode_lengths[DW_LNS_set_column] = 1
+standard_opcode_lengths[DW_LNS_negate_stmt] = 0
+standard_opcode_lengths[DW_LNS_set_basic_block] = 0
+standard_opcode_lengths[DW_LNS_const_add_pc] = 0
+standard_opcode_lengths[DW_LNS_fixed_advance_pc] = 1
+standard_opcode_lengths[DW_LNS_set_prologue_end] = 0
+standard_opcode_lengths[DW_LNS_set_epilogue_begin] = 0
+standard_opcode_lengths[DW_LNS_set_isa] = 1
+include_directories[  0] = "/build/src"
+include_directories[  1] = "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/usr/lib/swift/shims"
+file_names[  0]:
+           name: "_SwiftConcurrencyShims"
+      dir_index: 0
+file_names[  1]:
+           name: "_SwiftConcurrency.h"
+      dir_index: 1
+
+Address            Line   Column File   ISA Discriminator OpIndex Flags
+------------------ ------ ------ ------ --- ------------- ------- -------------
+0x0000000000000000      1      0      1   0             0       0  is_stmt end_sequence
+
+debug_line[0x0000003d]
+Line table prologue:
+    total_length: 0x000000c2
+          format: DWARF32
+         version: 5
+    address_size: 8
+ seg_select_size: 0
+ prologue_length: 0x0000002e
+ min_inst_length: 1
+max_ops_per_inst: 1
+ default_is_stmt: 1
+       line_base: -5
+      line_range: 14
+     opcode_base: 13
+standard_opcode_lengths[DW_LNS_copy] = 0
+standard_opcode_lengths[DW_LNS_advance_pc] = 1
+standard_opcode_lengths[DW_LNS_advance_line] = 1
+standard_opcode_lengths[DW_LNS_set_file] = 1
+standard_opcode_lengths[DW_LNS_set_column] = 1
+standard_opcode_lengths[DW_LNS_negate_stmt] = 0
+standard_opcode_lengths[DW_LNS_set_basic_block] = 0
+standard_opcode_lengths[DW_LNS_const_add_pc] = 0
+standard_opcode_lengths[DW_LNS_fixed_advance_pc] = 1
+standard_opcode_lengths[DW_LNS_set_prologue_end] = 0
+standard_opcode_lengths[DW_LNS_set_epilogue_begin] = 0
+standard_opcode_lengths[DW_LNS_set_isa] = 1
+include_directories[  0] = "/build/src"
+include_directories[  1] = "/"
+file_names[  0]:
+           name: "Fixture.swift"
+      dir_index: 0
+file_names[  1]:
+           name: "<compiler-generated>"
+      dir_index: 1
+
+Address            Line   Column File   ISA Discriminator OpIndex Flags
+------------------ ------ ------ ------ --- ------------- ------- -------------
+0x0000000100000590      0      0      0   0             0       0  is_stmt
+0x000000010000059c     10      7      0   0             0       0  is_stmt prologue_end
+0x00000001000005bc     10     26      0   0             0       0 
+0x00000001000005c4     10     36      0   0             0       0 
+0x00000001000005e4     10      7      0   0             0       0 
+0x000000010000060c      0      0      0   0             0       0 
+0x0000000100000634     10      1      0   0             0       0 
+0x0000000100000654      0      0      1   0             0       0  epilogue_begin
+0x0000000100000660      6      0      0   0             0       0  is_stmt
+0x0000000100000670      0      0      0   0             0       0 
+0x0000000100000674      7     10      0   0             0       0  is_stmt prologue_end
+0x0000000100000678      7     19      0   0             0       0 
+0x000000010000068c      0     19      0   0             0       0 
+0x0000000100000690      7      3      0   0             0       0  epilogue_begin
+0x000000010000069c      0      0      1   0             0       0 
+0x00000001000006a0      0      0      1   0             0       0  is_stmt
+0x00000001000006b4      0      0      1   0             0       0  is_stmt prologue_end
+0x00000001000006e0      0      0      1   0             0       0  is_stmt
+0x00000001000006e8      0      0      1   0             0       0  is_stmt prologue_end
+0x000000010000070c      0      0      1   0             0       0  is_stmt
+0x0000000100000714      0      0      1   0             0       0  is_stmt prologue_end
+0x0000000100000738      1      0      0   0             0       0  is_stmt
+0x0000000100000744      0      0      0   0             0       0 
+0x0000000100000748      2     13      0   0             0       0  is_stmt prologue_end
+0x000000010000075c      0     13      0   0             0       0 
+0x0000000100000764      3     12      0   0             0       0  is_stmt
+0x0000000100000784      0     12      0   0             0       0 
+0x0000000100000788      3      3      0   0             0       0  epilogue_begin
+0x0000000100000790      0      0      1   0             0       0 
+0x0000000100000798      0      0      1   0             0       0  is_stmt
+0x00000001000007a4      0      0      1   0             0       0  is_stmt end_sequence
+

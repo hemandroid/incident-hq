@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service android:name="dev.incident.android.ndk.CrasherService" android:process=":crasher" android:exported="false" />
+    </application>
+</manifest>

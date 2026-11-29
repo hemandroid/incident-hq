@@ -1,0 +1,10 @@
+# Product identity. To rename the product: change `name`, then run
+#   dart run tool/rename.dart          (add --dry-run to preview)
+# `current` is maintained by the tool. Do not edit it by hand.
+name: incident
+current: incident
+# The public repository (owner/name) the compiled server engine is released
+# from.
+public_repo: hemandroid/incident-hq
+# The server engine release that generated projects and `incident run` use.
+engine_version: 1.0.0

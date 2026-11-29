@@ -1,0 +1,2 @@
+COMMIT_SHA = unknown
+#include? "Config.local.xcconfig"

@@ -1,0 +1,43 @@
+incident-symmap 1
+uuid 64150BC699003DA38B18A5A6350A53BE
+arch arm64
+image fixture
+F 590 660 main
+F 660 6a0 second(_:)
+F 6a0 6e0 _finalizeUninitializedArray<A>(_:)
+F 6e0 70c default argument 1 of print(_:separator:terminator:)
+F 70c 738 default argument 2 of print(_:separator:terminator:)
+F 738 798 first(_:)
+F 798 7a5 Array._endMutation()
+S 0 Fixture.swift
+L 590 0 0
+L 59c 10 0
+L 5bc 10 0
+L 5c4 10 0
+L 5e4 10 0
+L 60c 10 0
+L 634 10 0
+L 654 10 0
+L 660 6 0
+L 670 6 0
+L 674 7 0
+L 678 7 0
+L 68c 7 0
+L 690 7 0
+L 69c 7 0
+L 6a0 7 0
+L 6b4 7 0
+L 6e0 7 0
+L 6e8 7 0
+L 70c 7 0
+L 714 7 0
+L 738 1 0
+L 744 1 0
+L 748 2 0
+L 75c 2 0
+L 764 3 0
+L 784 3 0
+L 788 3 0
+L 790 3 0
+L 798 3 0
+L 7a4 0 0

@@ -1,0 +1,5 @@
+build/
+Config.local.xcconfig
+flutter_module/.ios/
+flutter_module/.dart_tool/
+flutter_module/build/

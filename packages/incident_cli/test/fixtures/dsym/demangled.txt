@@ -1,0 +1,7 @@
+_main
+second(_:)
+_finalizeUninitializedArray<A>(_:)
+default argument 1 of print(_:separator:terminator:)
+default argument 2 of print(_:separator:terminator:)
+first(_:)
+Array._endMutation()

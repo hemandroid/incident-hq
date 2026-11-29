@@ -1,0 +1,1 @@
+UUID: 64150BC6-9900-3DA3-8B18-A5A6350A53BE (arm64) fixture.dSYM/Contents/Resources/DWARF/fixture
