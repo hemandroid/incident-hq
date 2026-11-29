@@ -29,7 +29,8 @@ import Foundation
     }
 
     /// Nil when nothing is pending or the report cannot be parsed; the caller purges either way.
-    func pendingIncident(now: Date) -> [String: Any]? {
+    /// `screenshot` gets the crash time and returns the screenshot entry to attach, if any.
+    func pendingIncident(now: Date, screenshot: (Date) -> [String: Any]? = { _ in nil }) -> [String: Any]? {
         guard reporter.hasPendingCrashReport(),
               let data = try? reporter.loadPendingCrashReportDataAndReturnError(),
               let report = try? PLCrashReport(data: data)
@@ -53,6 +54,8 @@ import Foundation
         let saved = (report.customData.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
         var context = saved["context"] as? [String: Any] ?? [:]
         context["thread"] = (crashed?.threadNumber ?? 0) == 0 ? "main" : "thread-\(crashed?.threadNumber ?? 0)"
+        let crashedAt = report.systemInfo.timestamp ?? now
+        if let shot = screenshot(crashedAt) { context["screenshot"] = shot }
         return AppleIncident.build(
             error: error,
             stackTrace: CrashReportFormatter.trace(CapturedReport(error: error, section: section, frames: frames, images: images)),
@@ -61,7 +64,7 @@ import Foundation
             appVersion: saved["app_version"] as? String ?? "",
             commitSha: saved["commit_sha"] as? String ?? "",
             context: context,
-            capturedAt: report.systemInfo.timestamp ?? now)
+            capturedAt: crashedAt)
     }
 
     func purgePending() {

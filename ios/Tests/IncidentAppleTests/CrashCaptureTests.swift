@@ -93,6 +93,18 @@ final class CrashCaptureTests: XCTestCase {
         capture.purgePending()
         XCTAssertFalse(FileManager.default.fileExists(atPath: report.path))
     }
+
+    func testPendingCrashCarriesTheScreenshotForItsTime() throws {
+        let capture = try crashProbe("signal")
+        var askedAt: Date?
+        let incident = try XCTUnwrap(capture.pendingIncident(now: Date(), screenshot: { at in
+            askedAt = at
+            return Screenshot.entry(Data([1]), staleCapturedAt: at.addingTimeInterval(-2))
+        }))
+        let shot = try XCTUnwrap((incident["context"] as? [String: Any])?["screenshot"] as? [String: Any])
+        XCTAssertEqual(shot["stale"] as? Bool, true)
+        XCTAssertLessThan(abs(try XCTUnwrap(askedAt).timeIntervalSinceNow), 60)
+    }
     #endif
 
     func testStartTwiceIsNoOpAndRestartAfterResetSucceeds() throws {
@@ -143,9 +155,4 @@ final class CrashCaptureTests: XCTestCase {
         }
         XCTAssertFalse(IncidentSDK.isStarted)
     }
-}
-
-private struct FailingCipher: PayloadCipher {
-    func seal(_ plain: Data) throws -> Data { throw CocoaError(.fileWriteOutOfSpace) }
-    func open(_ sealed: Data) throws -> Data { throw CocoaError(.fileReadCorruptFile) }
 }

@@ -166,4 +166,18 @@ class MinidumpUploaderTest {
     @Test fun nativeHookIsNullWithoutNdkModule() {
         assertNull(NativeHook.start(ContextWrapper(null), IncidentConfig("http://127.0.0.1", "fake-token", "1", "s")))
     }
+
+    @Test fun uploadPendingAttachesTheScreenshotForEachDumpTime() {
+        server.enqueue(ok())
+        val store = IncidentStore(tmp.newFolder(), XorCipher, maxFiles = 100)
+        val asked = mutableListOf<Long>()
+        uploader().uploadPending(FakeNative(listOf(report("a", 5_000))), store, emptyMap()) { at ->
+            asked += at
+            Screenshot.entry(byteArrayOf(1), staleCapturedAtMs = at - 2_000)
+        }
+        assertEquals(listOf(5_000L), asked)
+        val shot = store.readAll().single().second.getJSONObject("context").getJSONObject("screenshot")
+        assertEquals(true, shot.getBoolean("stale"))
+        assertEquals(3_000L, shot.getLong("captured_at"))
+    }
 }

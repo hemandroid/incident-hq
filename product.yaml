@@ -7,4 +7,4 @@ current: incident
 # from.
 public_repo: hemandroid/incident-hq
 # The server engine release that generated projects and `incident run` use.
-engine_version: 1.0.0
+engine_version: 1.1.0

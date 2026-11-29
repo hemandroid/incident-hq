@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
@@ -48,6 +49,12 @@ class BundleSymbolsCommand extends Command<int> {
         help: 'The dump_syms executable (C/C++).',
       )
       ..addOption('sha', help: 'Commit of the build (default: git HEAD).')
+      ..addFlag(
+        'blame',
+        negatable: false,
+        help: 'Record who last changed each source line, so the server can '
+            'assign tickets. Needs a git checkout.',
+      )
       ..addOption('server',
           defaultsTo: '.', help: 'The server folder holding config.yaml.');
   }
@@ -90,6 +97,14 @@ class BundleSymbolsCommand extends Command<int> {
     final sha = given ?? await _gitHead(app);
     if (sha == null) {
       _out.writeln('✗ Cannot read the commit of $app. Pass --sha.');
+      return 1;
+    }
+
+    final blame = argResults!['blame'] as bool;
+    final top = blame ? await _gitTop(app, sha) : null;
+    if (blame && top == null) {
+      _out.writeln('✗ --blame needs $app inside a git checkout that has '
+          'commit $sha. Fetch the commit, or drop --blame.');
       return 1;
     }
 
@@ -177,15 +192,19 @@ class BundleSymbolsCommand extends Command<int> {
     }
 
     final release = p.join(releases, sha);
+    final copied = <(File, String)>[];
     if (mapping != null) _copy(File(mapping), p.join(release, 'mapping.txt'));
     final androidCount = androidSource == null
         ? 0
-        : _copyTree(p.join(androidSource, 'java'), 'java', release) +
-            _copyTree(p.join(androidSource, 'kotlin'), 'kotlin', release);
+        : _copyTree(p.join(androidSource, 'java'), 'java', release,
+                copied: copied) +
+            _copyTree(p.join(androidSource, 'kotlin'), 'kotlin', release,
+                copied: copied);
     for (final f in symbols) {
       _copy(f, p.join(release, p.basename(f.path)));
     }
-    final sourceCount = _copyTree(p.join(app, 'lib'), 'lib', release);
+    final sourceCount =
+        _copyTree(p.join(app, 'lib'), 'lib', release, copied: copied);
     for (final e in symbolMaps.entries) {
       File(p.join(release, 'dsym', '${e.key}.symmap'))
         ..createSync(recursive: true)
@@ -204,7 +223,10 @@ class BundleSymbolsCommand extends Command<int> {
             release,
             only: DsymConverter.sourceFile,
             skip: _isBuildOutput(appleSource),
+            copied: copied,
           );
+    final blamed =
+        top == null ? 0 : await _writeBlame(top, sha, release, copied);
 
     _out
       ..writeln('✓ Copied ${symbols.length} symbols file(s), '
@@ -216,7 +238,108 @@ class BundleSymbolsCommand extends Command<int> {
           '${nativeSyms.length} native symbol file(s) to $release.')
       ..writeln('Build the app with --dart-define=COMMIT_SHA=$sha, '
           'then redeploy the server.');
+    if (top != null) {
+      _out.writeln('✓ Recorded line authors for $blamed of ${copied.length} '
+          'source file(s). The server uses them to assign tickets.');
+    }
     return 0;
+  }
+
+  /// The checkout's real root, or null when [app] is not in git or the
+  /// checkout lacks [sha].
+  Future<String?> _gitTop(String app, String sha) async {
+    try {
+      final r = await _run('git', ['-C', app, 'rev-parse', '--show-toplevel']);
+      if (r.exitCode != 0) return null;
+      final top =
+          Directory((r.stdout as String).trim()).resolveSymbolicLinksSync();
+      final has =
+          await _run('git', ['-C', top, 'cat-file', '-e', '$sha^{commit}']);
+      return has.exitCode == 0 ? top : null;
+    } on ProcessException {
+      return null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// One `blame/<rel>.json` per copied file: the author email of each line
+  /// at [sha], each email stored once. Files outside the checkout or not in
+  /// that commit are skipped. Also copies CODEOWNERS as of [sha].
+  Future<int> _writeBlame(
+    String top,
+    String sha,
+    String release,
+    List<(File, String)> copied,
+  ) async {
+    // The ignore list as of [sha], not the working tree, so a later edit
+    // cannot change the authors recorded for an older release.
+    final shown =
+        await _run('git', ['-C', top, 'show', '$sha:.git-blame-ignore-revs']);
+    final tmp = Directory.systemTemp.createTempSync('incident-blame-');
+    final ignore = File(p.join(tmp.path, 'ignore-revs'));
+    if (shown.exitCode == 0) ignore.writeAsStringSync(shown.stdout as String);
+    try {
+      return await _blameFiles(top, sha, release, copied, ignore);
+    } finally {
+      tmp.deleteSync(recursive: true);
+    }
+  }
+
+  Future<int> _blameFiles(
+    String top,
+    String sha,
+    String release,
+    List<(File, String)> copied,
+    File ignore,
+  ) async {
+    var written = 0;
+    for (final (file, rel) in copied) {
+      final repoPath = p.relative(file.resolveSymbolicLinksSync(), from: top);
+      if (p.split(repoPath).first == '..') continue;
+      final r = await _run('git', [
+        '-C', top, 'blame', '--line-porcelain', //
+        if (ignore.existsSync()) ...['--ignore-revs-file', ignore.path],
+        sha, '--', repoPath,
+      ]);
+      if (r.exitCode != 0) continue;
+      final index = <String, int>{};
+      // Content lines start with a tab, so source text never reads as a
+      // header.
+      final lines = [
+        for (final line in (r.stdout as String).split('\n'))
+          if (line.startsWith('author-mail '))
+            index.putIfAbsent(
+              line
+                  .substring(12)
+                  .replaceAll(RegExp('[<>]'), '')
+                  .trim()
+                  .toLowerCase(),
+              () => index.length,
+            ),
+      ];
+      File(p.join(release, 'blame', '$rel.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({
+          'path': p.posix.joinAll(p.split(repoPath)),
+          'emails': index.keys.toList(),
+          'lines': lines,
+        }));
+      written++;
+    }
+    for (final path in [
+      '.github/CODEOWNERS',
+      'CODEOWNERS',
+      'docs/CODEOWNERS'
+    ]) {
+      final r = await _run('git', ['-C', top, 'show', '$sha:$path']);
+      if (r.exitCode != 0) continue;
+      File(p.join(release, 'CODEOWNERS'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(r.stdout as String);
+      break;
+    }
+    return written;
   }
 
   static final _module = RegExp(r'^MODULE \S+ \S+ ([0-9A-Fa-f]{1,64}) (.+)$');
@@ -360,6 +483,7 @@ class BundleSymbolsCommand extends Command<int> {
     String release, {
     RegExp? only,
     bool Function(List<String> parts)? skip,
+    List<(File, String)>? copied,
   }) {
     final files = _files(from, recursive: true)
         .where((f) =>
@@ -367,8 +491,9 @@ class BundleSymbolsCommand extends Command<int> {
             (skip == null || !skip(p.split(p.relative(f.path, from: from)))))
         .toList();
     for (final f in files) {
-      _copy(
-          f, p.join(release, 'source', prefix, p.relative(f.path, from: from)));
+      final rel = p.join(prefix, p.relative(f.path, from: from));
+      _copy(f, p.join(release, 'source', rel));
+      copied?.add((f, p.posix.joinAll(p.split(rel))));
     }
     return files.length;
   }

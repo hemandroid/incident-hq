@@ -31,6 +31,12 @@ The script accepts `mac-arm64`, `android-arm64`, `linux-x64` and `win-x64`. For 
 
 CI runs only the jobs that a change needs. Before you open a pull request, run the checks for every package you changed. Each command runs from the repository root.
 
+After you clone or pull, fetch the dependencies of every Dart and Flutter package with one command, so your editor resolves all imports:
+
+```sh
+tool/bootstrap.sh
+```
+
 ### CLI, shared configuration and tools
 
 The server engine is not in this public repository, so you build and test the SDKs, the CLI, `incident_config` and `tool/` only. The CLI tests run against a fake engine binary (`test/support/fake_engine.dart`) instead of the real engine. To try the CLI against an engine you built yourself, set `INCIDENT_ENGINE_BINARY` to its path.

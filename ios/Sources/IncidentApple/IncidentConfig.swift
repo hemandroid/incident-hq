@@ -13,9 +13,12 @@ public struct IncidentConfig {
     public let commitSha: String
     public let captureHangs: Bool
     public let hangThresholdMs: Int
+    /// Attaches a masked PNG of the key window to each incident. Off by default.
+    public let captureScreenshots: Bool
 
     public init(endpoint: String, appToken: String, appVersion: String, commitSha: String,
-                captureHangs: Bool = true, hangThresholdMs: Int = 2_000) throws {
+                captureHangs: Bool = true, hangThresholdMs: Int = 2_000,
+                captureScreenshots: Bool = false) throws {
         let trimmedEndpoint = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedEndpoint.isEmpty { throw IncidentConfigError.blank("endpoint") }
         if appToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -33,5 +36,6 @@ public struct IncidentConfig {
         self.commitSha = commitSha
         self.captureHangs = captureHangs
         self.hangThresholdMs = hangThresholdMs
+        self.captureScreenshots = captureScreenshots
     }
 }

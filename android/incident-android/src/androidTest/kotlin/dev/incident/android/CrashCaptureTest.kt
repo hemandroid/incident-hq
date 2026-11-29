@@ -1,5 +1,6 @@
 package dev.incident.android
 
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import okhttp3.mockwebserver.MockResponse
@@ -52,5 +53,24 @@ class CrashCaptureTest {
         assertEquals("jvmCrash", incident.getString("source"))
         assertEquals("jvm", incident.getString("runtime"))
         assertTrue(incident.getString("error").contains("boom"))
+    }
+
+    @Test fun crashOnBackgroundThreadCarriesAScreenshot() {
+        Thread.setDefaultUncaughtExceptionHandler { _, _ -> }
+        server.enqueue(MockResponse().setResponseCode(200))
+        val config = IncidentConfig(server.url("/v1/incidents").toString(), "fake-token", "1.0", "abc1234", captureScreenshots = true)
+        IncidentSDK.init(context, config)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.startActivitySync(Intent(context, TestScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        instrumentation.waitForIdleSync()
+
+        val t = Thread { throw IllegalStateException("boom") }
+        t.start()
+        t.join()
+
+        val fresh = IncidentStore(queueDir, KeystoreCipher())
+        Uploader(fresh, config.endpoint, config.appToken, Executor { it.run() }).drain()
+        val incident = JSONArray(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).getJSONObject(0)
+        assertEquals("png", incident.getJSONObject("context").getJSONObject("screenshot").getString("format"))
     }
 }

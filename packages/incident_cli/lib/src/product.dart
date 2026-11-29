@@ -7,4 +7,4 @@ String get productDisplayName =>
 /// Mirror `public_repo` and `engine_version` in product.yaml (a test checks):
 /// where the compiled engine is released, and which release to use.
 const publicRepo = 'hemandroid/incident-hq';
-const engineVersion = '1.0.0';
+const engineVersion = '1.1.0';

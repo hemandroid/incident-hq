@@ -199,6 +199,32 @@ Xcode's debugger catches the crash before the SDK does. Stop the app in Xcode, o
 
 A new Jira ticket holds the decoded trace, root cause and suggested fix, and Slack has the alert ([what to expect](README.md#the-ticket-and-the-alert)).
 
+## Screenshots (optional)
+
+The SDK can attach a masked screenshot of what the user saw. Screenshots are off by default. To turn them on, set `captureScreenshots` in `IncidentConfig`:
+
+```swift
+IncidentConfig(
+    endpoint: value("IncidentEndpoint"),
+    appToken: value("IncidentAppToken"),
+    appVersion: value("CFBundleShortVersionString"),
+    commitSha: value("IncidentCommitSha"),
+    captureScreenshots: true)
+```
+
+Mark every `UIView` or `NSView` that can show personal data, so it is painted over on the device before the image is encoded, stored or sent:
+
+```swift
+IncidentSDK.mask(cardNumberField)
+```
+
+- Secure text fields are masked automatically.
+- Every other view is captured as drawn, so mask what you need to hide.
+
+A handled `IncidentSDK.report(error)` and an uncaught Objective-C exception on the main thread carry a screenshot taken at that moment. A signal crash or a main-thread hang cannot draw the screen when it happens, so it carries the last masked frame the SDK kept, taken at most 10 seconds earlier. The ticket says how old that frame is.
+
+In a Flutter app, leave `captureScreenshots` off. The Dart SDK's `ScreenshotCollector` covers Flutter screens.
+
 ## 8. Release builds
 
 A release trace shows addresses until it is decoded with the dSYM of that exact build. Xcode writes a dSYM when **Debug Information Format** is **DWARF with dSYM File**, the default for Release.

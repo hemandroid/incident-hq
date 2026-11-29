@@ -38,6 +38,8 @@ class IncidentSdkPlugin : FlutterPlugin, MethodCallHandler {
                     commitSha = call.argument<String>("commitSha").orEmpty(),
                     // A running Dart UI-stall watchdog already files a ticket per freeze; native ANR capture only when it is not.
                     captureAnr = call.argument<Boolean>("uiWatchdog") != true, // fail open: no flag keeps ANR on
+                    // The Dart SDK owns screenshots of Flutter UI, masked by IncidentMask.
+                    captureScreenshots = false,
                 ),
             )
             result.success(true)

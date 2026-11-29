@@ -429,4 +429,101 @@ void main() {
       expect(rendered, contains('aiPreset'));
     });
   });
+
+  group('Config.fromMap auto-assign', () {
+    test('is off with no keys, and the map is empty', () {
+      final config = Config.fromMap(_validEnv());
+      expect(config.jiraAutoAssign, isFalse);
+      expect(config.jiraTeamLeadAccountId, isNull);
+      expect(config.jiraOwnerMap, isEmpty);
+    });
+
+    test('reads the switch, the team lead and the owner map', () {
+      final config = Config.fromMap({
+        ..._validEnv(),
+        'JIRA_AUTO_ASSIGN': 'true',
+        'JIRA_TEAM_LEAD_ACCOUNT_ID': 'lead-1',
+        'JIRA_OWNER_MAP': '@Acme/Payments=acc-pay, Ana@Acme.com=712020:ana',
+      });
+      expect(config.jiraAutoAssign, isTrue);
+      expect(config.jiraTeamLeadAccountId, 'lead-1');
+      expect(config.jiraOwnerMap, {
+        '@acme/payments': 'acc-pay',
+        'ana@acme.com': '712020:ana',
+      });
+    });
+
+    test('refuses a switch that is not true or false', () {
+      expect(
+        () => Config.fromMap({..._validEnv(), 'JIRA_AUTO_ASSIGN': 'yes'}),
+        throwsA(isA<StateError>()
+            .having((e) => e.message, 'message', contains('JIRA_AUTO_ASSIGN'))),
+      );
+    });
+
+    test('refuses a malformed owner map while auto-assign is on', () {
+      expect(
+        () => Config.fromMap({
+          ..._validEnv(),
+          'JIRA_AUTO_ASSIGN': 'true',
+          'JIRA_OWNER_MAP': '@acme/web=',
+        }),
+        throwsA(isA<StateError>()
+            .having((e) => e.message, 'message', contains('JIRA_OWNER_MAP'))),
+      );
+    });
+
+    test('ignores a malformed owner map with a warning while off', () {
+      final config = Config.fromMap(
+          {..._validEnv(), 'JIRA_OWNER_MAP': 'ana@acme.com=acc ana'});
+      expect(config.jiraOwnerMap, isEmpty);
+      expect(config.warnings, [contains('JIRA_OWNER_MAP')]);
+      expect(config.warnings.single, isNot(contains('ana@acme.com')));
+    });
+
+    test('a valid config has no warnings', () {
+      expect(Config.fromMap(_validEnv()).warnings, isEmpty);
+    });
+
+    test('toString shows the switch and never the owner map', () {
+      final text = Config.fromMap({
+        ..._validEnv(),
+        'JIRA_AUTO_ASSIGN': 'true',
+        'JIRA_OWNER_MAP': 'ana@acme.com=acc-ana',
+      }).toString();
+      expect(text, contains('jiraAutoAssign: true'));
+      expect(text, isNot(contains('ana@acme.com')));
+    });
+  });
+
+  group('regression settings', () {
+    test('are off, with Relates links, by default', () {
+      final config = Config.fromMap(_validEnv());
+      expect(config.regressionDetection, isFalse);
+      expect(config.jiraRegressionLinkType, 'Relates');
+    });
+
+    test('turn on and take a link type', () {
+      final config = Config.fromMap({
+        ..._validEnv(),
+        'REGRESSION_DETECTION': 'on',
+        'JIRA_REGRESSION_LINK_TYPE': 'Regression',
+      });
+      expect(config.regressionDetection, isTrue);
+      expect(config.jiraRegressionLinkType, 'Regression');
+    });
+
+    test('refuse anything but on or off', () {
+      expect(
+        () => Config.fromMap({..._validEnv(), 'REGRESSION_DETECTION': 'yes'}),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'REGRESSION_DETECTION must be on or off, got "yes"',
+          ),
+        ),
+      );
+    });
+  });
 }
