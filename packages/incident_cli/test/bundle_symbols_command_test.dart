@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
@@ -536,6 +537,103 @@ void main() {
           withSymbols: false, runProcess: tool({}));
       expect(code, 1);
       expect(out, contains('✗ No native folder at $nativeDir.nope.'));
+    });
+  });
+  group('--blame', () {
+    Future<String> git(List<String> args,
+        {String email = 'ana@acme.com'}) async {
+      final r = await Process.run('git', [
+        '-C', app, '-c', 'user.name=Dev', '-c', 'user.email=$email', //
+        '-c', 'commit.gpgsign=false', ...args,
+      ]);
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      return (r.stdout as String).trim();
+    }
+
+    Map<String, dynamic> blameOf(String sha, String rel) => jsonDecode(
+          File(p.join(server, 'releases', sha, 'blame', '$rel.json'))
+              .readAsStringSync(),
+        ) as Map<String, dynamic>;
+
+    setUp(() async {
+      File(p.join(app, 'lib/main.dart')).writeAsStringSync('a\nb\n');
+      await git(['init', '-q']);
+      await git(['add', '.']);
+      await git(['commit', '-qm', 'one'], email: 'Ana@Acme.com');
+      File(p.join(app, 'lib/main.dart')).writeAsStringSync('a\nb\nc\n');
+      await git(['commit', '-qam', 'two'], email: 'bo@acme.com');
+    });
+
+    test('writes the author of each line at the release commit', () async {
+      final sha = await git(['rev-parse', 'HEAD']);
+      // A later uncommitted edit must not shift the release's lines.
+      File(p.join(app, 'lib/main.dart')).writeAsStringSync('x\na\nb\nc\n');
+      final (code, out) = await run(['--blame', '--sha', sha]);
+      expect(code, 0);
+      final blame = blameOf(sha, 'lib/main.dart');
+      expect(blame['path'], 'lib/main.dart');
+      expect(blame['emails'], ['ana@acme.com', 'bo@acme.com']);
+      expect(blame['lines'], [0, 0, 1]);
+      expect(out, contains('The server uses them to assign tickets.'));
+    });
+
+    test('skips commits listed in .git-blame-ignore-revs at the release',
+        () async {
+      File(p.join(app, 'lib/main.dart')).writeAsStringSync('a \nb\nc\n');
+      await git(['commit', '-qam', 'format'], email: 'bot@acme.com');
+      final format = await git(['rev-parse', 'HEAD']);
+      File(p.join(app, '.git-blame-ignore-revs'))
+          .writeAsStringSync('$format\n');
+      await git(['add', '.']);
+      await git(['commit', '-qm', 'ignore format']);
+      final sha = await git(['rev-parse', 'HEAD']);
+      final (code, _) = await run(['--blame', '--sha', sha]);
+      expect(code, 0);
+      expect(blameOf(sha, 'lib/main.dart')['emails'],
+          isNot(contains('bot@acme.com')));
+    });
+
+    test('ignores a .git-blame-ignore-revs not in the release commit',
+        () async {
+      File(p.join(app, 'lib/main.dart')).writeAsStringSync('a \nb\nc\n');
+      await git(['commit', '-qam', 'format'], email: 'bot@acme.com');
+      final format = await git(['rev-parse', 'HEAD']);
+      File(p.join(app, '.git-blame-ignore-revs'))
+          .writeAsStringSync('$format\n');
+      final (code, _) = await run(['--blame', '--sha', format]);
+      expect(code, 0);
+      expect(
+          blameOf(format, 'lib/main.dart')['emails'], contains('bot@acme.com'));
+    });
+
+    test('copies CODEOWNERS from .github at the release commit', () async {
+      File(p.join(app, '.github/CODEOWNERS'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('/lib/ @acme/payments\n');
+      await git(['add', '.']);
+      await git(['commit', '-qm', 'owners']);
+      final sha = await git(['rev-parse', 'HEAD']);
+      await run(['--blame', '--sha', sha]);
+      expect(
+        File(p.join(server, 'releases', sha, 'CODEOWNERS')).readAsStringSync(),
+        '/lib/ @acme/payments\n',
+      );
+    });
+
+    test('a commit missing from the checkout exits 1 before writing', () async {
+      final (code, out) = await run(['--blame', '--sha', 'abc1234']);
+      expect(code, 1);
+      expect(out, contains('--blame needs'));
+      expect(Directory(p.join(server, 'releases')).existsSync(), isFalse);
+    });
+
+    test('without --blame no blame folder is written', () async {
+      final sha = await git(['rev-parse', 'HEAD']);
+      await run(['--sha', sha]);
+      expect(
+        Directory(p.join(server, 'releases', sha, 'blame')).existsSync(),
+        isFalse,
+      );
     });
   });
 }

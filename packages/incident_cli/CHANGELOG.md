@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `incident bundle-symbols --blame` records who last changed each source line and copies CODEOWNERS. The server uses these files to assign tickets.
 - The server engine now ships compiled. Generated server projects no longer hold engine source: they hold `config.yaml`, `.env`, a `Dockerfile` that starts from the published server image, and `releases/`. `incident engine fetch` downloads and verifies the engine for your machine, and `incident run` starts it. Set `INCIDENT_ENGINE_BINARY` to use an engine you built yourself.
 - The setup page's test crash and `incident test-crash` run the compiled engine.
 - Removed the adapters that rebuilt the pipeline in Dart.

@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -19,6 +20,9 @@ object IncidentSDK {
         val breadcrumbs: Breadcrumbs,
         val screens: ScreenTracker,
         val app: Application,
+        val frames: LastFrameStore,
+        val shots: Screenshots?,
+        val refresher: FrameRefresher?,
         var watchdog: AnrWatchdog? = null,
     )
 
@@ -34,25 +38,41 @@ object IncidentSDK {
             return
         }
         // noBackupFilesDir keeps the queue out of cloud backups and device transfers.
-        val store = IncidentStore(File(context.noBackupFilesDir, "incident/queue"), KeystoreCipher())
+        val cipher = KeystoreCipher()
+        val store = IncidentStore(File(context.noBackupFilesDir, "incident/queue"), cipher)
+        val frames = LastFrameStore(File(context.noBackupFilesDir, "incident/frames"), cipher)
         val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "incident-upload").apply { isDaemon = true } }
         val uploader = Uploader(store, config.endpoint, config.appToken, executor) { Log.w(TAG, it) }
         val screens = ScreenTracker()
         val app = context.applicationContext as Application
         app.registerActivityLifecycleCallbacks(screens)
-        val rt = Runtime(config, store, uploader, Breadcrumbs(), screens, app)
+        var shots: Screenshots? = null
+        var refresher: FrameRefresher? = null
+        if (config.captureScreenshots) {
+            // Before anything can write a frame: last launch's frame stays for its native crash.
+            frames.rotate()
+            val main = Handler(Looper.getMainLooper())
+            val capture = ScreenCapture()
+            shots = Screenshots(frames) { capture.captureExact(screens.current(), main) }
+            val io = Executors.newSingleThreadExecutor { r -> Thread(r, "incident-frames").apply { isDaemon = true } }
+            refresher = FrameRefresher(capture, frames, main, io).also(app::registerActivityLifecycleCallbacks)
+        } else {
+            frames.clearAll()
+        }
+        val rt = Runtime(config, store, uploader, Breadcrumbs(), screens, app, frames, shots, refresher)
         runtime = rt
         Thread.setDefaultUncaughtExceptionHandler(
             CrashHandler(Thread.getDefaultUncaughtExceptionHandler()) { thread, error ->
-                persist(rt, error, "jvmCrash", thread.name)
+                persist(rt, error, "jvmCrash", thread.name, screenshot = rt.shots?.exactOrLast(System.currentTimeMillis()))
             },
         )
         if (config.captureAnr) rt.watchdog = startWatchdog(rt)
         // Same single-thread executor as the drain, so dumps become incidents before the drain sends them.
         NativeHook.start(app, config)?.let { native ->
             executor.execute {
+                val previous = shots?.let { frames.takePrevious() }
                 MinidumpUploader(config.endpoint, config.appToken) { Log.w(TAG, it) }
-                    .uploadPending(native, store, DeviceInfo.snapshot())
+                    .uploadPending(native, store, DeviceInfo.snapshot()) { at -> shots?.last(at, previous) }
             }
         }
         uploader.drain()
@@ -65,6 +85,7 @@ object IncidentSDK {
         runtime?.let {
             it.watchdog?.stop()
             it.app.unregisterActivityLifecycleCallbacks(it.screens)
+            it.refresher?.let(it.app::unregisterActivityLifecycleCallbacks)
         }
         runtime = null
         warnedUninitialized = false
@@ -73,13 +94,18 @@ object IncidentSDK {
     fun report(error: Throwable) {
         val rt = ready() ?: return
         guarded("report") {
-            persist(rt, error, "manual", Thread.currentThread().name)
+            persist(rt, error, "manual", Thread.currentThread().name, screenshot = rt.shots?.exactOrLast(System.currentTimeMillis()))
             rt.uploader.drain()
         }
     }
 
     fun breadcrumb(message: String) {
         ready()?.breadcrumbs?.add(message)
+    }
+
+    /** Paints [view] as an opaque block in every screenshot. Safe to call before [init]. */
+    fun mask(view: View) {
+        ScreenCapture.masked.add(view)
     }
 
     private fun startWatchdog(rt: Runtime): AnrWatchdog {
@@ -97,7 +123,9 @@ object IncidentSDK {
             guarded("anr report") {
                 val text = "ANR: main thread blocked for $blockedMs ms"
                 // The app is alive, so unlike a crash this uploads immediately.
-                persist(rt, Throwable(text).apply { stackTrace = stack }, "anr", main.thread.name, text, mapOf("blocked_ms" to blockedMs))
+                // The failure starts when main stopped responding, not when the watchdog noticed.
+                val screenshot = rt.shots?.last(System.currentTimeMillis() - blockedMs)
+                persist(rt, Throwable(text).apply { stackTrace = stack }, "anr", main.thread.name, text, mapOf("blocked_ms" to blockedMs), screenshot)
                 rt.uploader.drain()
             }
         }.also { it.start() }
@@ -119,6 +147,7 @@ object IncidentSDK {
         threadName: String,
         errorText: String? = null,
         anr: Map<String, Any>? = null,
+        screenshot: Map<String, Any>? = null,
     ) {
         val context = mutableMapOf(
             "device" to DeviceInfo.snapshot(),
@@ -126,6 +155,7 @@ object IncidentSDK {
             "breadcrumbs" to rt.breadcrumbs.snapshot(),
         )
         if (anr != null) context["anr"] = anr
+        if (screenshot != null) context["screenshot"] = screenshot
         rt.store.write(NativeIncident.build(error, source, rt.config, context, threadName = threadName, errorText = errorText))
     }
 

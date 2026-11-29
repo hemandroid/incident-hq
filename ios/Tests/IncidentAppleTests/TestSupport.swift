@@ -3,6 +3,11 @@ import XCTest
 
 enum CouponError: Error { case unavailable }
 
+struct FailingCipher: PayloadCipher {
+    func seal(_ plain: Data) throws -> Data { throw CocoaError(.fileWriteOutOfSpace) }
+    func open(_ sealed: Data) throws -> Data { throw CocoaError(.fileReadCorruptFile) }
+}
+
 extension XCTestCase {
     func fakeConfig() throws -> IncidentConfig {
         try IncidentConfig(endpoint: "http://127.0.0.1/ingest", appToken: "fake-token", appVersion: "1.0.0", commitSha: "abc1234")

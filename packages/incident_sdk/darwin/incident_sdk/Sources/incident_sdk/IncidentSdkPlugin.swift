@@ -32,7 +32,9 @@ public final class IncidentSdkPlugin: NSObject, FlutterPlugin {
                 // hang watchdog only when it is not (fail open: no flag keeps it on).
                 // R21: on Apple the Dart UI thread is not the platform main thread, so the Dart
                 // watchdog cannot see a main-thread hang; native hang capture always stays on.
-                captureHangs: true
+                captureHangs: true,
+                // The Dart SDK owns screenshots of Flutter UI, masked by IncidentMask.
+                captureScreenshots: false
             ))
             result(true)
         } catch let error as IncidentConfigError {

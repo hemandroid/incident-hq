@@ -13,16 +13,21 @@ public enum IncidentSDK {
         let store: IncidentStore
         let uploader: Uploader
         let capture: CrashCapture
+        /// Nil when screenshots are off.
+        let shots: Screenshots?
         let breadcrumbs = TimedRing(capacity: 50, key: "m")
         let screens = TimedRing(capacity: 20, key: "screen")
         private let contextQueue = DispatchQueue(label: "dev.incident.context")
         var watchdog: HangWatchdog?
+        /// Main thread only.
+        var refresher: FrameRefresher?
 
-        init(config: IncidentConfig, store: IncidentStore, uploader: Uploader, capture: CrashCapture) {
+        init(config: IncidentConfig, store: IncidentStore, uploader: Uploader, capture: CrashCapture, shots: Screenshots?) {
             self.config = config
             self.store = store
             self.uploader = uploader
             self.capture = capture
+            self.shots = shots
         }
 
         func context() -> [String: Any] {
@@ -67,25 +72,35 @@ public enum IncidentSDK {
             let mainThread = pthread_mach_thread_np(pthread_self())
             // Written by onDetect and read by onHang, both on the watchdog thread.
             var detected: CapturedReport?
+            var detectedFrame: FrameFile.Frame?
             let watchdog = HangWatchdog(
                 thresholdMs: config.hangThresholdMs, postToMain: { DispatchQueue.main.async(execute: $0) },
                 clock: { DispatchTime.now().uptimeNanoseconds / 1_000_000 }, sleep: { usleep(UInt32($0) * 1000) },
                 // The stack is only meaningful while the main thread is still stuck, so it is taken at detection.
-                onDetect: { detected = self.capture.liveReport(thread: mainThread) },
+                // The last frame too: once main recovers, the refresher moves the frame's time past the hang.
+                onDetect: {
+                    detected = self.capture.liveReport(thread: mainThread)
+                    detectedFrame = self.shots?.last.read()
+                },
                 onHang: { blockedMs, stillBlocked in
                     // No report means no frames to show; a hang ticket without a stack is not worth filing.
                     guard let live = detected else { return }
-                    self.reportHang(live, blockedMs: blockedMs, stillBlocked: stillBlocked)
+                    self.reportHang(live, frame: detectedFrame, blockedMs: blockedMs, stillBlocked: stillBlocked)
                 })
             self.watchdog = watchdog
             watchdog.start()
         }
 
-        func reportHang(_ live: CapturedReport, blockedMs: Int, stillBlocked: Bool) {
+        func reportHang(_ live: CapturedReport, frame: FrameFile.Frame?, blockedMs: Int, stillBlocked: Bool) {
             let hang: [String: Any] = ["blocked_ms": blockedMs, "still_blocked": stillBlocked,
                                        "system_frames_only": live.topFramesAreSystem(Self.hangTopFrames)]
+            var extra: [String: Any] = ["hang": hang]
+            // The failure started when the main thread stopped responding, not when it was detected.
+            if let shot = shots?.stale(frame, failureAt: Date().addingTimeInterval(-Double(blockedMs) / 1000)) {
+                extra["screenshot"] = shot
+            }
             file(line: HangWatchdog.headline(blockedMs: blockedMs, stillBlocked: stillBlocked), section: "Main Thread Hung",
-                 frames: live.frames, images: live.images, source: "hang", thread: "main", extra: ["hang": hang])
+                 frames: live.frames, images: live.images, source: "hang", thread: "main", extra: extra)
         }
 
         /// How many top frames decide "all system": the innermost frames are where the main thread is stuck.
@@ -137,11 +152,21 @@ public enum IncidentSDK {
         }
         let store: IncidentStore
         let capture: CrashCapture
+        let shots: Screenshots?
         let crashDirectory = directory.appendingPathComponent("plcrash")
         do {
             store = try IncidentStore(directory: directory.appendingPathComponent("queue"), cipher: cipher)
             try IncidentStore.prepareDirectory(crashDirectory)
             capture = try CrashCapture(basePath: crashDirectory)
+            let framesDirectory = directory.appendingPathComponent("frames")
+            if config.captureScreenshots {
+                try IncidentStore.prepareDirectory(framesDirectory)
+                shots = Screenshots(directory: framesDirectory, cipher: cipher)
+            } else {
+                // Turning screenshots off deletes any frame kept from before.
+                try? FileManager.default.removeItem(at: framesDirectory)
+                shots = nil
+            }
         } catch let error as IncidentStartError {
             throw error
         } catch {
@@ -150,16 +175,28 @@ public enum IncidentSDK {
         // Queue the last launch's crash before purging it, so a crash in between duplicates rather than loses.
         // On a failed write, keep the report and do not enable capture: the next crash would overwrite it.
         do {
-            if let crash = capture.pendingIncident(now: Date()) { try store.write(crash) }
+            if let crash = capture.pendingIncident(now: Date(), screenshot: { shots?.forPendingCrash(crashedAt: $0) }) {
+                try store.write(crash)
+            }
         } catch {
             throw IncidentStartError.storage("could not queue the last crash: \(error.localizedDescription)")
         }
         capture.purgePending()
-        if enableCrashCapture { try capture.enable() }
+        // No frame outlives its launch: the next crash must never show an older screen.
+        shots?.clearAll()
+        if enableCrashCapture {
+            try capture.enable()
+            if let shots {
+                ExceptionFrame.install {
+                    // Ordinary code is still safe here: the exception has not reached abort() yet.
+                    if case .png(let png) = ScreenCapture.capture() { try? shots.crash.write(png, at: Date()) }
+                }
+            }
+        }
         let uploadQueue = DispatchQueue(label: "dev.incident.upload")
         let uploader = Uploader(store: store, endpoint: config.endpoint, appToken: config.appToken,
                                 execute: { uploadQueue.async(execute: $0) }, send: send, log: note)
-        let rt = Runtime(config: config, store: store, uploader: uploader, capture: capture)
+        let rt = Runtime(config: config, store: store, uploader: uploader, capture: capture, shots: shots)
         rt.publishContext()
         #if canImport(UIKit)
         ScreenTracker.install { screen($0) }
@@ -175,6 +212,20 @@ public enum IncidentSDK {
                 }
             }
         }
+        // Tests leave crash capture off, so no live refresher runs in the XCTest runner.
+        if enableCrashCapture, let shots {
+            let startRefresher = {
+                let refresher = FrameRefresher(frames: shots.last)
+                rt.refresher = refresher
+                refresher.start()
+            }
+            if Thread.isMainThread { startRefresher() } else {
+                DispatchQueue.main.async {
+                    lock.lock(); defer { lock.unlock() }
+                    if runtime === rt { startRefresher() }
+                }
+            }
+        }
         runtime = rt
         uploader.drain()
     }
@@ -185,8 +236,10 @@ public enum IncidentSDK {
         // Dropping the first address leaves out this function's own frame.
         let frames = Thread.callStackReturnAddresses.dropFirst().map { $0.uint64Value }
         let line = "\(String(reflecting: type(of: error))): \(error.localizedDescription)"
+        let thread = Thread.isMainThread ? "main" : (Thread.current.name ?? "thread")
+        let shot = rt.shots.flatMap { $0.exactOrLast(exactFrame(), failureAt: Date()) }
         rt.file(line: line, section: "Reported Here", frames: frames, images: live?.images ?? [], source: "manual",
-                thread: Thread.isMainThread ? "main" : (Thread.current.name ?? "thread"))
+                thread: thread, extra: shot.map { ["screenshot": $0] } ?? [:])
     }
 
     public static func breadcrumb(_ message: String) {
@@ -199,12 +252,16 @@ public enum IncidentSDK {
         guard let rt = ready() else { return }
         rt.screens.add(name)
         rt.refreshContext()
+        DispatchQueue.main.async { rt.refresher?.screenChanged() }
     }
 
     static func resetForTest() {
         lock.lock()
         defer { lock.unlock() }
         runtime?.watchdog?.stop()
+        if let rt = runtime {
+            if Thread.isMainThread { rt.refresher?.stop() } else { DispatchQueue.main.async { rt.refresher?.stop() } }
+        }
         runtime = nil
         warnedNotStarted = false
     }

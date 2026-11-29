@@ -7,6 +7,8 @@ data class IncidentConfig(
     val commitSha: String,
     val captureAnr: Boolean = true,
     val anrThresholdMs: Long = 5_000,
+    /** Attaches a masked PNG of the screen to each incident. Off by default. */
+    val captureScreenshots: Boolean = false,
 ) {
     init {
         require(endpoint.isNotBlank()) { "endpoint must not be blank" }

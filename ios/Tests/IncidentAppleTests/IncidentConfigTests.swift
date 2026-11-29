@@ -33,6 +33,10 @@ final class IncidentConfigTests: XCTestCase {
         XCTAssertEqual(config.hangThresholdMs, 2_000)
     }
 
+    func testScreenshotsAreOffByDefault() throws {
+        XCTAssertFalse(try fakeConfig().captureScreenshots)
+    }
+
     func testBlankEndpointAndToken() {
         assertThrows(.blank("endpoint")) { _ = try make(endpoint: "") }
         assertThrows(.blank("endpoint")) { _ = try make(endpoint: "  ") }

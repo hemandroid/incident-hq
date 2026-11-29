@@ -2,6 +2,8 @@ package dev.incident.android
 
 import android.app.Activity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ScreenTrackerTest {
@@ -29,5 +31,16 @@ class ScreenTrackerTest {
         val t = ScreenTracker()
         repeat(25) { t.onActivityResumed(HomeActivity()) }
         assertEquals(20, t.snapshot().size)
+    }
+
+    @Test fun currentIsTheResumedActivityUntilItPauses() {
+        val t = ScreenTracker()
+        val home = HomeActivity()
+        t.onActivityResumed(home)
+        assertSame(home, t.current())
+        t.onActivityPaused(CartActivity())
+        assertSame(home, t.current())
+        t.onActivityPaused(home)
+        assertNull(t.current())
     }
 }

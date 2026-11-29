@@ -60,7 +60,7 @@ project's `README.md` list every server setting.
 | Step | You need | Where to get it |
 |---|---|---|
 | AI model | A provider, a model name and an API key | See the presets below |
-| Jira | Site (`acme.atlassian.net`), account email, API token, project key | The token: <https://id.atlassian.com/manage-profile/security/api-tokens>. The project key is the prefix of your ticket ids (`ACME-12`). |
+| Jira | Site (`acme.atlassian.net`), account email, API token, project key | The token: <https://id.atlassian.com/manage-profile/security/api-tokens>. Create a token with scopes and grant `write:jira-work`, plus `read:jira-user` if you turn on automatic assignment. The project key is the prefix of your ticket ids (`ACME-12`). |
 | Slack | A bot token (`xoxb-...`) and a channel id (`C0123456789`) | Create a Slack app, add the `chat:write` scope, and optionally `channels:read` so setup can confirm the bot is in the channel. Install it to your workspace, then `/invite` the bot to the channel. The channel id is at the bottom of the channel's details. |
 
 AI presets (any OpenAI-compatible chat-completions endpoint works):
@@ -85,6 +85,19 @@ symbols and source under that commit:
 flutter build apk --release --obfuscate --split-debug-info=build/symbols --dart-define=COMMIT_SHA=$(git rev-parse HEAD)
 incident bundle-symbols --app . --symbols build/symbols --server ../my_server
 ```
+
+To assign each ticket to the developer who last changed the crashing line, add
+`--blame`. It needs a git checkout that holds the release commit:
+
+```bash
+incident bundle-symbols --app . --symbols build/symbols --server ../my_server --blame
+```
+
+This also writes `releases/<sha>/blame/`, the author email of each source line at
+that commit, and copies your CODEOWNERS file. The server uses these files to
+assign the ticket. Commits listed in `.git-blame-ignore-revs` are skipped. The
+files hold the same author emails as your git history, so keep `releases/` as
+private as your source.
 
 For a native Android app pass the R8 mapping and source roots instead:
 

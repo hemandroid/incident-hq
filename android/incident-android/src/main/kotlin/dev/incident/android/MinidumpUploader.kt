@@ -54,14 +54,26 @@ class MinidumpUploader(
         }
     }
 
-    /** Oldest first; stops at the first retryable failure so the next launch resumes in order. Never throws. */
-    fun uploadPending(native: NativeCrashes, store: IncidentStore, device: Map<String, Any?>) {
+    /**
+     * Oldest first; stops at the first retryable failure so the next launch resumes in order. Never throws.
+     * [screenshot] gives the screenshot, if any, for a crash at the given time.
+     */
+    fun uploadPending(
+        native: NativeCrashes,
+        store: IncidentStore,
+        device: Map<String, Any?>,
+        screenshot: (createdAtMs: Long) -> Map<String, Any>? = { null },
+    ) {
         try {
             for (p in native.pending().sortedBy { it.createdAtMs }) {
                 when (val outcome = upload(p.file)) {
                     is Outcome.Stored -> {
                         // Delete only after the incident is queued, so a crash in between loses nothing.
-                        store.write(NativeIncident.minidump(p, outcome.id, mapOf("device" to device)))
+                        val context = buildMap<String, Any?> {
+                            put("device", device)
+                            screenshot(p.createdAtMs)?.let { put("screenshot", it) }
+                        }
+                        store.write(NativeIncident.minidump(p, outcome.id, context))
                         native.delete(p.uuid)
                     }
                     Outcome.Rejected -> native.delete(p.uuid)

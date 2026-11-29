@@ -130,6 +130,34 @@ This sends a sample crash through your server's own settings. Then send a real o
 
 A new Jira ticket holds the decoded trace, root cause and suggested fix, and Slack has the alert ([what to expect](README.md#the-ticket-and-the-alert)).
 
+## Screenshots (optional)
+
+The library can attach a masked screenshot of what the user saw. Screenshots are off by default. To turn them on, set `captureScreenshots` in `IncidentConfig`:
+
+```kotlin
+IncidentConfig(
+    endpoint = BuildConfig.INCIDENT_ENDPOINT,
+    appToken = BuildConfig.INCIDENT_APP_TOKEN,
+    appVersion = BuildConfig.VERSION_NAME,
+    commitSha = BuildConfig.COMMIT_SHA,
+    captureScreenshots = true,
+)
+```
+
+Mark every view that can show personal data, so it is painted over on the device before the image is encoded, stored or sent:
+
+```kotlin
+IncidentSDK.mask(cardNumberView)
+```
+
+- Password fields are masked automatically.
+- A window with `FLAG_SECURE` is never captured.
+- Every other view is captured as drawn, so mask what you need to hide.
+
+A crash and a handled `IncidentSDK.report(error)` carry a screenshot taken at that moment. An ANR or a native (NDK) crash cannot draw the screen when it happens, so it carries the last masked frame the library kept, taken at most 10 seconds earlier. The ticket says how old that frame is.
+
+In a Flutter app, leave `captureScreenshots` off. The Dart SDK's `ScreenshotCollector` covers Flutter screens.
+
 ## 8. Release builds
 
 R8 renames your classes, so a release trace needs the `mapping.txt` of that exact build. Bundle it with your source into the server:
