@@ -147,6 +147,26 @@ For release builds and native apps, follow the full guide for your app:
 | **Apple** | Swift, Objective-C | Crashes and main-thread hangs on iOS and macOS | Supported ([guide](guide/getting-started-apple.md)) |
 | **C/C++ desktop** | C, C++ | Native crashes | macOS, Linux: supported<br>Windows: planned |
 
+### Features by platform
+
+| Feature | Flutter | Android (Kotlin, Java) | Android NDK (C, C++) | iOS and macOS (Swift) | C/C++ desktop | Windows |
+|---|---|---|---|---|---|---|
+| Crash capture | Yes | Yes | Yes | Yes | Yes (macOS, Linux) | Planned |
+| Handled errors you report | Yes | Yes | No | Yes | No | Planned |
+| Freeze detection | Yes (UI stalls) | Yes (ANRs) | No | Yes (main-thread hangs) | No | Planned |
+| Release stack traces decoded with symbols | Yes | Yes | Yes | Yes | Yes | Planned |
+| Context sent with each incident | Logs, network calls, screen route, device | Breadcrumbs, screen, device | Device | Breadcrumbs, screen, device | App version, commit, platform | Planned |
+| Screenshot at the moment of failure (opt-in) | Yes | Yes (crashes, handled errors) | No | Yes (handled errors, main-thread exceptions) | No (no UI) | Planned |
+| Last masked frame, at most 10 s old (opt-in) | No | Yes (ANRs) | Yes | Yes (signal crashes, hangs) | No | Planned |
+| Screenshot masking | Widgets in `IncidentMask` | Marked views and password fields | Marked views and password fields | Marked views and secure text fields | No | Planned |
+| AI root cause and suggested fix | Yes | Yes | Yes | Yes | Yes | Planned |
+| Jira ticket and Slack alert | Yes | Yes | Yes | Yes | Yes | Planned |
+| Repeat crashes grouped into one ticket | Yes | Yes | Yes | Yes | Yes | Planned |
+| Regression detection (opt-in) | Yes | Yes | Yes | Yes | Yes | Planned |
+| Auto-assign from git history (opt-in) | Yes | Yes | No, uses the fallback owner | Yes | No, uses the fallback owner | Planned |
+
+Opt-in features are off until you turn them on; see [Configuration](guide/configuration.md).
+
 Flutter web is not supported yet. The SDK keeps unsent reports on the device with `dart:io`, which browsers do not have. Release web builds also need JavaScript source maps to decode, and the server does not read them yet.
 
 ## Requirements
